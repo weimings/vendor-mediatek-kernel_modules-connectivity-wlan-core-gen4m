@@ -448,7 +448,7 @@ exit:
 	return ret;
 }
 
-static int mtk_axi_remove(struct platform_device *pdev)
+static void mtk_axi_remove(struct platform_device *pdev)
 {
 	struct mt66xx_hif_driver_data *prDriverData =
 		platform_get_drvdata(pdev);
@@ -457,8 +457,10 @@ static int mtk_axi_remove(struct platform_device *pdev)
 	axiCsrIounmap(pdev, prChipInfo);
 	halFreeHifMem(pdev);
 	emi_mem_uninit(prChipInfo, pdev);
+	/* atom: release wifi-reserve-memory so the module can be reloaded. */
+	of_reserved_mem_device_release(&pdev->dev);
 	platform_set_drvdata(pdev, NULL);
-	return 0;
+	return;
 }
 
 static int mtk_axi_suspend(struct platform_device *pdev,

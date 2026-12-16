@@ -2530,8 +2530,12 @@ static void glLoadNvram(struct GLUE_INFO *prGlueInfo,
 					g_NvramFsm);
 #if CFG_MTK_ANDROID_WMT
 				if (!g_IsPlatCbsRegistered) {
-					register_plat_connsys_cbs();
+					/*
+					 * atom: mark first. WMT may call wlanProbe() from inside the
+					 * register call, and wlanProbe() -> glLoadNvram() comes back here.
+					 */
 					g_IsPlatCbsRegistered = TRUE;
+					register_plat_connsys_cbs();
 				}
 #endif
 			}
@@ -4048,8 +4052,12 @@ static uint8_t wlanNvramBufHandler(void *ctx,
 	DBGLOG(INIT, INFO, "Set NVRAM state[%d]\n", g_NvramFsm);
 #if CFG_MTK_ANDROID_WMT
 	if (!g_IsPlatCbsRegistered) {
-		register_plat_connsys_cbs();
+		/*
+		 * atom: mark first. WMT may call wlanProbe() from inside the
+		 * register call, and wlanProbe() -> glLoadNvram() comes back here.
+		 */
 		g_IsPlatCbsRegistered = TRUE;
+		register_plat_connsys_cbs();
 	}
 #endif
 
@@ -4062,9 +4070,11 @@ static uint8_t wlanNvramBufHandler(void *ctx,
 
 #endif
 
+
 static void wlanCreateWirelessDevice(void)
 {
 	struct wiphy *prWiphy = NULL;
+	int i4RegRet;
 	struct wireless_dev *prWdev[KAL_AIS_NUM] = {NULL};
 	unsigned int u4SupportSchedScanFlag = 0;
 	uint32_t u4Idx = 0;
@@ -4278,8 +4288,9 @@ static void wlanCreateWirelessDevice(void)
 	prWiphy->features |= NL80211_FEATURE_QUIET;
 #endif
 
-	if (wiphy_register(prWiphy) < 0) {
-		DBGLOG(INIT, ERROR, "wiphy_register error\n");
+	i4RegRet = wiphy_register(prWiphy);
+	if (i4RegRet < 0) {
+		DBGLOG(INIT, ERROR, "wiphy_register error %d\n", i4RegRet);
 		goto free_glue_info;
 	}
 	prWdev[u4Idx]->wiphy = prWiphy;

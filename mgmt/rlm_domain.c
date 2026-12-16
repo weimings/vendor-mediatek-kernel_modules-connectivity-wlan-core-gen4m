@@ -2045,9 +2045,11 @@ void rlmDomainSendDomainInfoCmd(struct ADAPTER *prAdapter)
 		/* If HW doesn't support 6G,
 		* we should not add 6G channel into command.
 		*/
+#if (CFG_SUPPORT_WIFI_6G == 1)
 		if (prAdapter->fgIsHwSupport6G == FALSE
 			&& prSubBand->ucBand == BAND_6G)
 			continue;
+#endif
 
 		prCmd->rSubBand[i].ucRegClass = prSubBand->ucRegClass;
 		prCmd->rSubBand[i].ucBand = prSubBand->ucBand;
@@ -2150,9 +2152,11 @@ void rlmDomainSendPassiveScanInfoCmd(struct ADAPTER *prAdapter)
 		/* If HW doesn't support 6G,
 		* we should not add 6G channel into command.
 		*/
+#if (CFG_SUPPORT_WIFI_6G == 1)
 		if (prAdapter->fgIsHwSupport6G == FALSE
 			&& prSubBand->ucBand == BAND_6G)
 			continue;
+#endif
 
 		prCmd->rSubBand[i].ucRegClass = prSubBand->ucRegClass;
 		prCmd->rSubBand[i].ucBand = prSubBand->ucBand;
@@ -9264,6 +9268,7 @@ void parseLPI_VLP(char *line, struct COUNTRY_POWER_LIMIT_TABLE_DEFAULT *array) {
     }
 }
 
+#if (CFG_SUPPORT_WIFI_6G == 1)
 void parsePwrMode6GSupport(char *line, struct COUNTRY_PWR_MODE_6G_SUPPORT_TABLE *array)
 {
     char *parts[MAX_PARTS];
@@ -9325,6 +9330,7 @@ void parsePwrMode6GSupport(char *line, struct COUNTRY_PWR_MODE_6G_SUPPORT_TABLE 
         }
     }
 }
+#endif
 
 void vlpFileBufToList(struct ADAPTER *prAdapter, uint8_t *pucFileBuf)
 {
@@ -9339,11 +9345,14 @@ void vlpFileBufToList(struct ADAPTER *prAdapter, uint8_t *pucFileBuf)
 
         if (strstr(oneLine, "LPI=") != NULL) {
             parseLPI_VLP(&oneLine[4], g_rRlmPowerLimitDefault);
-        } else if (strstr(oneLine, "VLP=") != NULL) {
+        }
+#if (CFG_SUPPORT_WIFI_6G == 1)
+        else if (strstr(oneLine, "VLP=") != NULL) {
             parseLPI_VLP(&oneLine[4], g_rRlmPowerLimitDefault_VLP);
         } else if (strstr(oneLine, "PwrMode6GSupport=") != NULL) {
             parsePwrMode6GSupport(&oneLine[17], g_rCountryPwrMode6GSupport);
         }
+#endif
 	}
 }
 

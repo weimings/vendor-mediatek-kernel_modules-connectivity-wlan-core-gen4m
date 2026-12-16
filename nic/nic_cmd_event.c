@@ -2794,6 +2794,7 @@ uint32_t nicCfgChipCapLimited(struct ADAPTER *prAdapter,
 		prCapLimited->ucLimitedMaxMcsMap5g,
 		prCapLimited->ucLimitedMaxMcsMap6g);
 
+#if (CFG_SUPPORT_802_11AX == 1)
 	prAdapter->rWifiVar.ucHeMaxMcsMap2g = kal_min_t(uint8_t,
 			prCapLimited->ucLimitedMaxMcsMap2g,
 			prAdapter->rWifiVar.ucHeMaxMcsMap2g);
@@ -2812,6 +2813,7 @@ uint32_t nicCfgChipCapLimited(struct ADAPTER *prAdapter,
 		prAdapter->rWifiVar.ucHeMaxMcsMap5g,
 		prAdapter->rWifiVar.ucHeMaxMcsMap6g);
 
+#endif
 	return WLAN_STATUS_SUCCESS;
 }
 

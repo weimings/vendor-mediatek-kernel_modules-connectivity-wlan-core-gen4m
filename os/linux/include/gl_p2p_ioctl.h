@@ -267,7 +267,8 @@ struct iw_p2p_version {
  *                            P U B L I C   D A T A
  ******************************************************************************
  */
-extern const uint32_t mtk_cipher_suites[9];
+/* Size comes from the definition: 7 entries without CONNAC2X/3X (atom). */
+extern const uint32_t mtk_cipher_suites[];
 
 
 /******************************************************************************

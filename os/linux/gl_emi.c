@@ -134,6 +134,9 @@ static void emi_uninit_type_dma(void *dev,
 	KAL_DMA_FREE_COHERENT(dev, size, va, (dma_addr_t)pa);
 }
 
+/* atom: whether request_mem_region() in emi_mem_init() succeeded. */
+static u_int8_t gfgEmiRegionHeld;
+
 int32_t emi_mem_init(struct mt66xx_chip_info *chip, void *dev)
 {
 	struct EMI_MEM_INFO *emi = &chip->rEmiInfo;
@@ -187,15 +190,18 @@ int32_t emi_mem_init(struct mt66xx_chip_info *chip, void *dev)
 		struct resource *res;
 
 		res = request_mem_region(emi->pa, emi->size, EMI_NAME);
-		if (!res) {
-			DBGLOG(HAL, ERROR,
-				"request_mem_region failed, pa(0x%llx) size(0x%x) name(%s)\n",
+		/*
+		 * atom (Linux 7.3): no-map reserved-memory is listed as
+		 * "reserved" in iomem, so this request always conflicts. The
+		 * range is the connsys carve-out owned by WMT; map it anyway.
+		 */
+		gfgEmiRegionHeld = (res != NULL);
+		if (!res)
+			DBGLOG(HAL, WARN,
+				"request_mem_region failed, pa(0x%llx) size(0x%x) name(%s), mapping anyway\n",
 				(uint64_t)emi->pa,
 				emi->size,
 				EMI_NAME);
-			ret = -EBUSY;
-			goto exit;
-		}
 		emi->va = ioremap(emi->pa, emi->size);
 	}
 
@@ -246,7 +252,9 @@ void emi_mem_uninit(struct mt66xx_chip_info *chip, void *dev)
 	default:
 		if (emi_is_remap_type(emi->type)) {
 			iounmap(emi->va);
-			release_mem_region(emi->pa, emi->size);
+			if (gfgEmiRegionHeld)
+				release_mem_region(emi->pa, emi->size);
+			gfgEmiRegionHeld = FALSE;
 		}
 		break;
 	}

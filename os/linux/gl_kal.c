@@ -1861,14 +1861,16 @@ uint32_t kal_is_skb_gro(struct ADAPTER *prAdapter, uint8_t ucBssIdx)
 	return 0;
 }
 
+/* Linux 7.3: GRO state lives in napi->gro; napi_gro_flush() is in <net/gro.h>. */
+#include <net/gro.h>
 static inline void napi_gro_flush_list(struct napi_struct *napi)
 {
 	napi_gro_flush(napi, false);
 #if KERNEL_VERSION(5, 4, 0) <= CFG80211_VERSION_CODE
-	if (napi->rx_count) {
-		netif_receive_skb_list(&napi->rx_list);
-		INIT_LIST_HEAD(&napi->rx_list);
-		napi->rx_count = 0;
+	if (napi->gro.rx_count) {
+		netif_receive_skb_list(&napi->gro.rx_list);
+		INIT_LIST_HEAD(&napi->gro.rx_list);
+		napi->gro.rx_count = 0;
 	}
 #endif
 }
@@ -1909,7 +1911,7 @@ void kal_gro_flush(struct ADAPTER *prAdapter)
 		DBGLOG_LIMITED(INIT, TRACE, "napi_gro_flush.\n");
 #if KERNEL_VERSION(5, 4, 0) <= CFG80211_VERSION_CODE
 		prGlueInfo->u4PendingFlushNum =
-			prGlueInfo->napi.rx_count;
+			prGlueInfo->napi.gro.rx_count;
 #else
 		prGlueInfo->u4PendingFlushNum = 0;
 #endif
@@ -11258,7 +11260,14 @@ uint32_t __weak kalGetTxBigCpuMask(void)
 /* mimic store_rps_map as net-sysfs.c does */
 int wlan_set_rps_map(struct netdev_rx_queue *queue, unsigned long rps_value)
 {
-#if KERNEL_VERSION(4, 14, 0) <= CFG80211_VERSION_CODE
+#if KERNEL_VERSION(6, 0, 0) <= CFG80211_VERSION_CODE
+	/*
+	 * Linux 7.3: struct netdev_rx_queue and rps_needed are private to the
+	 * networking core. RPS can be set from user space through
+	 * /sys/class/net/<dev>/queues/rx-<n>/rps_cpus instead.
+	 */
+	return 0;
+#elif KERNEL_VERSION(4, 14, 0) <= CFG80211_VERSION_CODE
 	struct rps_map *old_map, *map;
 	cpumask_var_t mask;
 	int cpu, i;
@@ -11326,8 +11335,13 @@ void kalSetRpsMap(struct GLUE_INFO *glue, unsigned long value)
 	for (i = 0; i < MAX_BSSID_NUM; i++) {
 		dev = wlanGetNetDev(glue, i);
 		if (dev) {
+#if KERNEL_VERSION(6, 0, 0) > CFG80211_VERSION_CODE
 			for (j = 0; j < dev->real_num_rx_queues; ++j)
 				wlan_set_rps_map(&dev->_rx[j], value);
+#else
+			/* Linux 7.3: dev->_rx is private, see wlan_set_rps_map(). */
+			(void)j;
+#endif
 		}
 	}
 }
@@ -11679,7 +11693,7 @@ void kalIndicateChannelSwitch(struct GLUE_INFO *prGlueInfo,
 		linkIdx, 0);
 #endif
 #else
-	cfg80211_ch_switch_notify(prDevHandler, &chandef);
+	cfg80211_ch_switch_notify(prDevHandler, &chandef, 0);
 #endif
 	/* Check SAP channel */
 	p2pFuncSwitchSapChannel(prGlueInfo->prAdapter);
@@ -13307,7 +13321,7 @@ void kalSetThreadSchPolicyPriority(struct GLUE_INFO *prGlueInfo)
 }
 
 #if KERNEL_VERSION(5, 4, 0) <= CFG80211_VERSION_CODE
-MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
+MODULE_IMPORT_NS("VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
 #endif
 
 #if CFG_SUPPORT_RX_GRO
@@ -13357,7 +13371,7 @@ uint8_t kalRxGroInit(struct net_device *prDev)
 void kalNapiThreadedInit(struct GLUE_INFO *prGlueInfo)
 {
 #if KERNEL_VERSION(5, 15, 0) <= CFG80211_VERSION_CODE
-	if (dev_set_threaded(&prGlueInfo->dummy_dev, TRUE) != 0) {
+	if (dev_set_threaded(prGlueInfo->dummy_dev, TRUE) != 0) {
 		prGlueInfo->napi_thread = NULL;
 		DBGLOG(INIT, ERROR, "Napi Threaded Init Fail\n");
 	} else {
@@ -13381,12 +13395,16 @@ uint8_t kalNapiInit(struct GLUE_INFO *prGlueInfo)
 	spin_lock_init(&prGlueInfo->napi_spinlock);
 	skb_queue_head_init(&prGlueInfo->rRxNapiSkbQ);
 	/* use dummy device to register napi */
-	init_dummy_netdev(&prGlueInfo->dummy_dev);
+	prGlueInfo->dummy_dev = alloc_netdev_dummy(0);
+	if (!prGlueInfo->dummy_dev) {
+		DBGLOG(INIT, ERROR, "alloc_netdev_dummy failed\n");
+		return 1;
+	}
 #if (KERNEL_VERSION(6, 1, 0) <= LINUX_VERSION_CODE)
-	netif_napi_add(&prGlueInfo->dummy_dev, &prGlueInfo->napi,
+	netif_napi_add(prGlueInfo->dummy_dev, &prGlueInfo->napi,
 			kalNapiPoll);
 #else
-	netif_napi_add(&prGlueInfo->dummy_dev, &prGlueInfo->napi,
+	netif_napi_add(prGlueInfo->dummy_dev, &prGlueInfo->napi,
 			kalNapiPoll, NAPI_POLL_WEIGHT);
 #endif
 #if CFG_SUPPORT_RX_NAPI_THREADED
@@ -13402,6 +13420,9 @@ uint8_t kalNapiUninit(struct GLUE_INFO *prGlueInfo)
 #if CFG_SUPPORT_RX_NAPI_THREADED
 	kalNapiThreadedUninit(prGlueInfo);
 #endif /* CFG_SUPPORT_RX_NAPI_THREADED */
+	if (prGlueInfo->dummy_dev)
+		free_netdev(prGlueInfo->dummy_dev);
+	prGlueInfo->dummy_dev = NULL;
 	DBGLOG(INIT, TRACE, "Napi Uninit Done\n");
 	return 0;
 }

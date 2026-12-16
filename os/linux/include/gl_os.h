@@ -876,7 +876,8 @@ struct GLUE_INFO {
 #endif /* CFG_SUPPORT_TASKLET_FREE_MSDU */
 
 #if CFG_SUPPORT_RX_GRO
-	struct net_device dummy_dev;
+	/* Linux 7.3: allocated with alloc_netdev_dummy() (no embedded netdev). */
+	struct net_device *dummy_dev;
 	struct napi_struct napi;
 	OS_SYSTIME tmGROFlushTimeout;
 	spinlock_t napi_spinlock;

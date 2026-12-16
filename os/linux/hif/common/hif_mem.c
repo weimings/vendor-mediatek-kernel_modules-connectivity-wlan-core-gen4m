@@ -278,6 +278,12 @@ static int halInitHifMem(struct platform_device *pdev,
 	       &grMem.pucRsvMemBase,
 	       &grMem.pucRsvMemVirBase);
 
+	/*
+	 * atom (MT6873): let connsys DMA into the reserved HIF memory, as the
+	 * mt6873 gen4m axi.c did after allocating it (EMI MPU region 18).
+	 */
+	kalSetDrvEmiMpuProtection(grMem.pucRsvMemBase, 0, grMem.u4RsvMemSize);
+
 	return 0;
 }
 
